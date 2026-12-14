@@ -15,7 +15,7 @@ description: >-
   running a chorus review, or for converting chorus records to the shared schema.
 license: MIT
 metadata:
-  version: "1.10"
+  version: "1.11"
   requires:
     - archify
     - humanizer
@@ -47,7 +47,8 @@ any field the others do not cover.
 
 - **By default, unasked**: anything the operator must rule on — a finding with more than
   one way out, an open decision, a question — goes into the brief for that subject (or a
-  new one). Chat carries only the short summary of what moved and the link.
+  new one). Chat carries only the short summary of what moved and the link — or, when the
+  session has a Plannotator Inbox, the Inbox does (below).
 - Asked for an artefact/page/brief of problems, findings, review results or questions.
 - The operator answers, rules or comments on something a brief holds — even mid-task.
 - Not for a progress or completion report with nothing to decide; that goes in chat.
@@ -65,6 +66,10 @@ the goal blockers:
    record and publish at the end.
 4. No open entries: say so in one line with the link; do not publish.
 
+**With the Inbox relay** (`reference/publishing.md`), step 3 sends the open entries as
+`:::question` cards into the brief's Inbox thread instead, with no dialog; answers are
+recorded as they come back.
+
 Arguments after the command (`/problem-brief refresh`, a subject, a request) replace this
 default with what they ask for.
 
@@ -72,7 +77,9 @@ default with what they ask for.
 
 Whatever else you were doing, the turn the answer arrives produces these, in order:
 
-1. **An answer in a comment on the page**: read the thread yourself (`ArtifactComments`,
+1. **An answer from the Plannotator Inbox**: take it from the reply (or `read_thread`); the
+   card's `(Q-n)` names the entry, and `--source` is `"inbox, <date>, <thread url>"`.
+   **An answer in a comment on the page**: read the thread yourself (`ArtifactComments`,
    `action: "read"`, the page `url` and `thread_id`). The automatic reply the commenter
    already got is not a record, whatever it promised.
 2. **The entry it answers**: `brief decide <file> Q-n --chose <option> --note "<their
@@ -114,7 +121,8 @@ Whatever else you were doing, the turn the answer arrives produces these, in ord
 7. **A comment thread**: only now resolve it (`ArtifactComments`, `action: "resolve"`), so
    the ruling is in the saved file before the thread closes. A thread with nothing to
    record: `reference/publishing.md`.
-8. Chat: the delta only (`Q-3: open → decided (…)`, `R-4 recorded: …`) plus the link and
+8. Chat, or the brief's Inbox thread when relaying (`reference/publishing.md`, which also
+   supersedes the answered card): the delta only (`Q-3: open → decided (…)`, `R-4 recorded: …`) plus the link and
    the JSON path. Then go back to the other task.
 
 "I'll fold it in at the next refresh" loses it: by then the turn may be summarised away.
@@ -288,12 +296,14 @@ falling back to mermaid.
 5. First publish: register the brief in memory and store its `url`
    (`reference/memory-and-hooks.md`). Registering sets `owner` to the current git branch
    (`--owner` to name another); the session-start digest warns a session on a different branch.
-6. Chat: the computed delta (≤400 words), ending with `Blocks the goal: …`,
+6. Chat, or the brief's Inbox thread when relaying: the computed delta (≤400 words), ending with `Blocks the goal: …`,
    `Escalated, not blocking: …`, the link and the JSON path.
 
 ## Red flags — stop
 
 - About to ask the operator something → did you search the rulings by class?
+- Inbox tool present, but the summary or a question went to chat or `AskUserQuestion`.
+- An Inbox card still open for an entry already ruled: supersede it on the next send.
 - "This feels risky, better check with them" when a ruling covers it.
 - An answer acknowledged in chat but not yet in the JSON.
 - A decision that lives only in the brief: neither in the project's spec nor in memory.
@@ -315,7 +325,7 @@ falling back to mermaid.
 | `schema/problem-brief.schema.json` | Data contract; field descriptions say what belongs where. |
 | `examples/example.brief.json` | A complete worked brief — start here. |
 | `reference/entry-format.md` | Entry shape, ids, states, timestamps, grouping, summary box, validate/render. |
-| `reference/publishing.md` | Publishing, comments, chat summary, freshness, `AskUserQuestion`. |
+| `reference/publishing.md` | Publishing, the Plannotator Inbox relay, comments, chat summary, freshness, `AskUserQuestion`. |
 | `reference/memory-and-hooks.md` | Memory registration, hooks, recovery, retiring. |
 | `reference/diagrams.md` | Mermaid and archify diagrams, and screenshots. |
 | `bin/brief.mjs` | Every write to a brief: new, raise, decide, complete, retract, rule, work, fix, note, set, refresh, stamp. |

@@ -1,15 +1,77 @@
-# Publishing, comments, the chat summary, the question variant
+# Publishing, the Inbox relay, comments, the chat summary, the question variant
 
 ## Publishing
 
 1. Render from the JSON, then publish with the `Artifact` tool (load `artifact-design`
    first, as that tool requires). Pass every archify diagram in `files`.
-2. **Hand the link back in chat** with the update summary. The operator reads on mobile and
+2. **Hand the link back** with the update summary: through the Inbox relay (below) when the
+   session has a `plannotator_inbox` tool, else in chat. The operator reads on mobile and
    cannot see tool output; a brief published but not linked was not delivered.
 3. **Update in place.** Republish to the same URL (`url:`, or the same local path within one
    session). No second page per subject. Without the URL, `action: "list"` first.
 4. **Read comments before republishing** (`ArtifactComments`, `action: "read"`), fold them
    in, resolve only the threads you addressed.
+
+## The Inbox relay (Plannotator)
+
+When the session has a `plannotator_inbox` tool (`mcp__plannotator__plannotator_inbox`,
+loaded through tool search), the Plannotator Inbox is how the brief talks to the operator.
+The brief's output does not change: the JSON, the validate and render steps, the published
+page and the computed summary all stay as they are. Only the delivery moves:
+
+| Was | Now |
+|---|---|
+| Summary + link in chat | `send_message` into the brief's thread; chat gets one line and the thread's `url` |
+| `AskUserQuestion`, the bare `/problem-brief` walk | `:::question` cards in that thread; no blocking dialog |
+| Answers in chat or page comments | Still recorded; Inbox answers are recorded the same way |
+
+**One thread per brief.** Its subject is the brief's `title`. Before writing to it, find it:
+`read_thread` with no id, matched on subject. Found → `reply_to` its id; none → a new thread.
+
+**Each publish sends one message:**
+
+- `body`: the computed summary as it stands, the page link, then one `:::question` block per
+  `open` entry not already open in the thread (`read_thread` lists those). Goal blockers
+  first, at most eight per message; the rest are named in one line and wait for the next.
+- `attachments`: the brief's JSON path, so the operator can open the record beside it.
+- `supersedes`: every question still open in the thread whose entry is no longer `open`
+  (ruled in chat, a comment or another reply, or superseded), so no card asks what is
+  already answered.
+
+**An entry as a card.** Same content rules as the question variant below, in the Inbox's
+own shape:
+
+```markdown
+:::question
+<the decision asked, plain words, ending in ?> (Q-3)
+
+<problem, one sentence>. <why it matters, one or two sentences>. Evidence: <file:line or run, one item>.
+
+- [ ] <option label> — <what it does>; <cost.work>; <Reversible | Cannot be undone>
+- [ ] <option label> — …
+
+Recommended: <the recommended option's label>
+Stopped: <why>   ← only on a goal blocker that halts the work this turn
+:::
+```
+
+The `(Q-n)` at the end of the first line maps the answer back to the entry. Choices keep
+their natural order, not the brief's recommended-first order, and no label says
+`(Recommended)`: the `Recommended:` line marks it. A visual entry carries its screenshot in
+the block (`![alt](path)`).
+
+**When an answer comes back** (the reply arrives in the session by itself, or in
+`read_thread`): it is a ruling like any other. Run "When the operator answers" in `SKILL.md`
+in the same turn, with `--source "inbox, <date>, <thread url>"`. An answer written in
+the reply's words, not on the card, also gets `answered_in_reply` on the next send. Then
+validate, render, republish, and send the summary into the thread.
+
+**Chat and comments still count.** An answer given in chat or in a page comment is recorded
+as before; the next Inbox send supersedes its card. A question the operator raised in chat
+that needs no picture is answered in chat. A decision already sent to the Inbox is never
+also asked in chat with `AskUserQuestion`: say in chat that it waits there, with the link.
+
+**No `plannotator_inbox` tool**: everything below applies unchanged.
 
 ## A comment is a ruling until proven otherwise
 
@@ -55,7 +117,8 @@ common correction.
 
 ## The question variant (`AskUserQuestion`)
 
-It stops everything; use it only when the work cannot continue without the answer now,
+With the Inbox relay, `:::question` cards replace it, and the rest of this section is the
+fallback. It stops everything; use it only when the work cannot continue without the answer now,
 never to deliver questions the page could hold. When the operator asks for it instead of a
 page: same content rules (plain English, problem first, grouped by root cause, recommended
 option first labelled `(Recommended)`), same state check and search first. Ask only
