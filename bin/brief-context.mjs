@@ -79,7 +79,8 @@ export const pageOf = (brief, pointerUrl) => brief?.url || pointerUrl || null;
 export const REMINDER = "problem-brief: findings, open decisions and questions for the operator go into a problem brief " +
   "(the problem-brief skill) by default, not only when the operator asks for one. Chat carries the short summary of " +
   "what moved and the link. Record every answer or judgement in the brief in the turn it is given, including answers " +
-  "given in comments on the published page. AskUserQuestion only when the work cannot go on without the answer now.";
+  "given in comments on the published page. AskUserQuestion only when the work cannot go on without the answer now. " +
+  "With a Plannotator Inbox tool, the summary and open questions go to the brief's Inbox thread instead of chat (reference/publishing.md).";
 
 const clip = (s, n = MAX_TEXT) => {
   const t = String(s ?? "").replace(/\s+/g, " ").trim();
