@@ -532,3 +532,22 @@ test('briefs on the list brief.mjs keeps show without the session naming them; a
     delete FILES[LIST]
   }
 })
+
+test('a retired brief is not listed', async ($, on) => {
+  const RETIRED = `${DIR}/finished.brief.json`
+  FILES[RETIRED] = {
+    title: 'Finished brief',
+    retired: '2026-12-22T06:51Z',
+    decisions: [{ id: 'Q-3', title: 'A question long gone', short: 'long gone', status: 'open' }],
+  }
+  try {
+    seedDisk(on)
+    await $.tool.call({ tool: 'Edit', file_path: PATH, old_string: 'a', new_string: 'b' })
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    expect(await ui.find({ type: 'Button', key: `f:${OTHER}` })).toBeDefined()
+    expect(await ui.find({ type: 'Button', key: `f:${RETIRED}` })).toBeUndefined()
+    await ui.unmount()
+  } finally {
+    delete FILES[RETIRED]
+  }
+})
