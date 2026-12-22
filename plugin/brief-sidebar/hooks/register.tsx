@@ -315,7 +315,8 @@ async function reload($: EngineInterface): Promise<void> {
     const slug = slugOf(path)
     if (shut.includes(slug)) continue
     try {
-      loaded.push(toBrief(slug, path, JSON.parse(await $.fs.read(path)) as Raw))
+      const raw = JSON.parse(await $.fs.read(path)) as Raw
+      if (!raw.retired) loaded.push(toBrief(slug, path, raw))
     } catch {
       // A brief mid-write or malformed: skip it until the next refresh.
     }
