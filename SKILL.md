@@ -225,8 +225,10 @@ or states, and would a picture make it answerable? Parties exchanging messages o
 drawing of each. Draw it, or write one line in `unwound.noDiagram` on why no picture helps.
 The page prints that line; the validator warns when neither is there.
 
-**Show what the reader has to see.** The reader works from the published page, often on a
-phone, and cannot open a file. When the question is about how something looks or what it
+**Show, don't tell.** When the information is available as a picture (a screenshot, a
+diagram, a chart), put the picture on the page and cut the text it replaces to a caption.
+Many entries are read in one sitting, and text is the slowest way through them. The reader
+works from the published page, often on a phone, and cannot open a file. When the question is about how something looks or what it
 says in place (a mockup, a layout, new wording on a page), take a screenshot and attach
 it. Evidence the reader has to see is kind `visual` and carries the picture in `image`;
 the validator refuses a visual item without one. A picture of how it works today goes in
