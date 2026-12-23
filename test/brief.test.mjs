@@ -874,6 +874,15 @@ test("a comment notification for a brief's page points at the thread and the bri
   assert.equal(hook({ hook_event_name: "UserPromptSubmit", prompt: "<task-type>artifact-auto-react</task-type> https://claude.ai/artifact/OTHER" }), null);
 });
 
+test("only an open entry's options can be taken from the page, and the pick names the entry and option", () => {
+  const html = render(brief([entry("Q-1", { ...live, title: 'Pick "one" <now>', solutions: [option, { ...option, id: "b", recommended: false, label: "Stop" }] }),
+    entry("Q-2", { ...live, status: "decided", decision: { date: "2026-09-15", chose: option.id } })]));
+  const takes = [...html.matchAll(/<button[^>]*data-take="([^"]*)"/g)];
+  assert.equal(takes.length, 2, "Q-1's two options, none of Q-2's");
+  assert.ok(takes.every((t) => / hidden /.test(t[0])), "hidden until the page knows it can send");
+  assert.match(takes[1][1], /^Ruling on Q-1 \(&quot;Pick &quot;one&quot; &lt;now&gt;&quot;\): take &quot;Stop&quot; \(option b\)/);
+});
+
 test("a message citing a brief's ids gets their state and the instruction to record", () => {
   const { hook } = commentRig();
   const out = hook({ hook_event_name: "UserPromptSubmit", prompt: "Q-1: go with the first option. And R-1 still holds." });

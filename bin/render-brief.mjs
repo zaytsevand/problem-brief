@@ -392,7 +392,14 @@ function evidence(list, baseDir) {
   return `<ul class="ev">${rows}</ul>`;
 }
 
-function solutions(list) {
+/* Rendered hidden: TAKE_SCRIPT shows it only to a viewer whose pick can reach Claude. */
+const takeButton = (e, s) =>
+  `<button type="button" class="take${s.recommended ? " take-rec" : ""}" hidden data-take="${esc(
+    `Ruling on ${fid(e.id)} ("${e.title}"): take "${s.label}" (option ${s.id}). Record it in the brief.`)}">Take this option</button>`;
+
+function solutions(e) {
+  const list = e.solutions;
+  const open = (e.status ?? "open") === "open";
   return list.map((s, i) => {
     const badge = s.recommended
       ? `<span class="tag tag-rec">Recommended</span>`
@@ -408,7 +415,7 @@ function solutions(list) {
       ? `<ol class="steps">${s.steps.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>` : "";
     return `<article class="sol${s.recommended ? " sol-rec" : ""}">` +
       `<header><span class="sol-n">${i + 1}</span><h4>${inline(s.label)}</h4>${badge}${once}</header>` +
-      `${prose(s.summary)}${steps}<dl class="cost">${cost}</dl></article>`;
+      `${prose(s.summary)}${steps}<dl class="cost">${cost}</dl>${open ? takeButton(e, s) : ""}</article>`;
   }).join("");
 }
 
@@ -514,7 +521,7 @@ function entry(e, baseDir) {
   <section class="part"><h3>Why it matters</h3>${prose(e.brief)}</section>
   <section class="part"><h3>Evidence</h3>${evidence(e.evidence, baseDir)}${assume}</section>
   ${unwound}
-  <section class="part part-sol"><h3>Options</h3>${solutions(e.solutions)}</section>
+  <section class="part part-sol"><h3>Options</h3>${solutions(e)}<p class="take-said" role="status" hidden></p></section>
   ${rolled}
 </section>`;
 }
@@ -825,6 +832,12 @@ dl.cost{margin:.8em 0 0;display:grid;gap:.3em;font-size:.9rem;}
 .cost-row{display:grid;grid-template-columns:6.5em 1fr;gap:.7em;}
 .cost dt{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-3);padding-top:.2em;}
 .cost dd{margin:0;color:var(--ink-2);}
+.take{font:600 .9rem ui-sans-serif,system-ui,sans-serif;margin:14px 0 0;padding:0 16px;min-height:44px;
+  border:1px solid var(--accent);border-radius:6px;background:transparent;color:var(--accent);cursor:pointer;}
+.take-rec{background:var(--accent);color:var(--bg);}
+.take:disabled{opacity:.55;cursor:default;}
+.take[hidden]{display:none;}
+.take-said{font:.9rem/1.45 ui-sans-serif,system-ui,sans-serif;color:var(--ink-2);margin:12px 0 0;}
 
 .ruled{background:var(--rec-soft);border:1px solid var(--rec);border-radius:6px;
   padding:.6em .8em;margin:0 0 12px;font-size:.93rem;}
@@ -945,6 +958,57 @@ const VIEWER_SCRIPT = `
   v.querySelector('[data-close]').addEventListener('click', close);
   v.addEventListener('click', function(e){ if (e.target === v) close(); });
   v.addEventListener('close', function(){ img.removeAttribute('src'); });
+})();
+`;
+
+/* A pick goes to Claude as a comment on the entry. Claude Code marks it as posted
+   by the page, not typed by the viewer: enough to record it, not to act on it. A second pick
+   on the same entry replies in the same thread, so the last word is plain. */
+const TAKE_SCRIPT = `
+(async function(){
+  var buttons = Array.from(document.querySelectorAll('[data-take]'));
+  if (!buttons.length || !window.claude || !claude.use) return;
+  var comments = await claude.use('comments').catch(function(){ return null; });
+  if (!comments || !comments.sendToClaude) return;
+  var threads = {}, busy = false, state = 'off';
+  var WHY = {
+    consent_required: 'This page is not allowed to comment as you, so nothing was sent.',
+    claude_unavailable: 'No Claude session could receive it, so nothing was sent. Try again once one is running.',
+    rate_limited: 'Too many sends just now. Wait a moment, then try again.',
+    thread_limit: 'This page holds as many comment threads as it can, so nothing was sent.',
+    reply_limit: 'That comment thread is full, so nothing was sent. Reload the page to start a new one.'
+  };
+  function paint(){
+    buttons.forEach(function(b){
+      b.hidden = state !== 'available' && state !== 'no_session';
+      b.disabled = busy || state !== 'available';
+      b.title = state === 'no_session' ? 'No Claude session is listening to this page right now' : '';
+    });
+  }
+  async function check(){
+    state = await comments.canSendToClaude().catch(function(){ return 'off'; });
+    paint();
+  }
+  buttons.forEach(function(b){
+    b.addEventListener('click', async function(){
+      if (busy) return;
+      var entry = b.closest('.entry'), said = entry.querySelector('.take-said');
+      function say(t){ said.textContent = t; said.hidden = false; }
+      busy = true; paint(); say('Sending…');
+      try {
+        var to = threads[entry.id] ? { threadId: threads[entry.id] } : { anchor: await comments.anchorFor(b.closest('.sol')) };
+        to.text = b.dataset.take;
+        threads[entry.id] = (await comments.sendToClaude(to)).threadId;
+        say('Sent to Claude: ' + b.closest('.sol').querySelector('h4').textContent + '. A busy session records it when its current turn ends.');
+      } catch (err) {
+        say(WHY[err && err.code] || 'It may not have been sent. Check the comments before trying again.');
+      }
+      busy = false; check();
+    });
+  });
+  window.addEventListener('focus', check);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) check(); });
+  check();
 })();
 `;
 
@@ -1204,6 +1268,7 @@ ${notes.shots ? `<dialog class="viewer" aria-label="Picture"><button type="butto
 <script>${VIEWER_SCRIPT}</script>` : ""}
 <script>var DEFAULT_FILTER = '${defaultFilter}';${FILTER_SCRIPT}</script>
 ${history.length ? `<script>${CHANGES_SCRIPT}</script>` : ""}
+<script>${TAKE_SCRIPT}</script>
 `;
 }
 
