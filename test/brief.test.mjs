@@ -874,6 +874,53 @@ test("a comment notification for a brief's page points at the thread and the bri
   assert.equal(hook({ hook_event_name: "UserPromptSubmit", prompt: "<task-type>artifact-auto-react</task-type> https://claude.ai/artifact/OTHER" }), null);
 });
 
+test("only an open entry's options can be taken from the page, and the pick names the entry and option", () => {
+  const html = render(brief([entry("Q-1", { ...live, title: 'Pick "one" <now>', solutions: [option, { ...option, id: "b", recommended: false, label: "Stop" }] }),
+    entry("Q-2", { ...live, status: "decided", decision: { date: "2026-09-15", chose: option.id } })]));
+  const takes = [...html.matchAll(/<button[^>]*data-take="([^"]*)"/g)];
+  assert.equal(takes.length, 2, "Q-1's two options, none of Q-2's");
+  assert.ok(takes.every((t) => / hidden /.test(t[0])), "hidden until the page knows it can send");
+  assert.match(takes[1][1], /^Ruling on Q-1 \(&quot;Pick &quot;one&quot; &lt;now&gt;&quot;\): take &quot;Stop&quot; \(option b\)/);
+});
+
+test("a pick locks its question at the first press and over a reload; a failed send unlocks it", async () => {
+  const html = render(brief([entry("Q-1", { ...live, solutions: [option, { ...option, id: "b", recommended: false, label: "Stop" }] })]));
+  const script = html.match(/<script>(\s*\(async function\(\)\{\s*var buttons[\s\S]*?)<\/script>/)[1];
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  const stored = new Map(), calls = [];
+  let fail = true;
+  const load = async () => {
+    const node = () => ({ classList: { toggle() {} } });
+    const said = node(), page = { ...node(), id: "Q-1", dataset: { stamp: T }, querySelector: () => said };
+    const buttons = ["a", "b"].map((take) => {
+      const b = { ...node(), dataset: { take }, closest: (q) => (q === ".entry" ? page : b.sol), sol: node(), addEventListener: (_e, f) => { b.press = f; } };
+      return b;
+    });
+    const claude = { use: async () => ({ canSendToClaude: async () => "available", anchorFor: async () => ({}),
+      sendToClaude: async (t) => { calls.push(t.text); if (fail) throw { code: "claude_unavailable" }; return {}; } }) };
+    const document = { title: "Test brief", querySelectorAll: () => buttons, addEventListener() {} };
+    new Function("window", "document", "claude", "localStorage", script)({ claude, addEventListener() {} }, document, claude,
+      { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v) });
+    await settle();
+    return { buttons, said };
+  };
+
+  const { buttons: [a, b], said } = await load();
+  assert.ok(!a.disabled && !b.disabled && !a.hidden);
+  a.press(); b.press();
+  await settle();
+  assert.deepEqual(calls, ["a"], "a second press while sending is ignored");
+  assert.match(said.textContent, /nothing was sent/);
+  assert.ok(!a.disabled && !b.disabled, "a failed send unlocks");
+  fail = false;
+  b.press(); await settle(); b.press(); a.press(); await settle();
+  assert.deepEqual(calls, ["a", "b"]);
+  assert.ok(b.disabled && !b.hidden && a.hidden);
+  const again = (await load()).buttons;
+  again[0].press(); await settle();
+  assert.ok(again[1].disabled && again[0].hidden && calls.length === 2, "still locked after a reload");
+});
+
 test("a message citing a brief's ids gets their state and the instruction to record", () => {
   const { hook } = commentRig();
   const out = hook({ hook_event_name: "UserPromptSubmit", prompt: "Q-1: go with the first option. And R-1 still holds." });

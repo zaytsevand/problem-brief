@@ -404,7 +404,43 @@ function stampsOf(list: readonly BriefView[]): Stamps {
   return Object.fromEntries(list.map(b => [b.slug, b.updated ?? '']))
 }
 
+// Claude Code announces a page comment only once the turn has ended. While one runs, look for comments the person
+// sent on this session's own briefs since it began, and hand each over at the turn's next step.
+// A pick made with the page's own button is not in this list: Claude Code does not count it as the person's words.
+const COMMENTS_EVERY = 20_000
+type Thread = { id?: string; sent_by_user?: boolean; awaiting_reply?: boolean; last_comment_at?: string }
+
+async function handOverComments($: EngineInterface, since: number, told: Set<string>): Promise<void> {
+  const me = await $.session.id()
+  const own = await read($, sessionSlug)
+  for (const b of await read($, briefs)) {
+    const owner = b.url ? await ownerOf($, b) : undefined
+    if (!b.url || (owner !== me && owner !== own)) continue
+    const r = await $.mcp.call('claude-artifacts', 'read_comments', { slug: b.url })
+    if (r.isError) continue
+    const last = r.content[r.content.length - 1] as { text?: string } | undefined
+    for (const t of list((JSON.parse(last?.text ?? '{}') as Raw).threads) as Thread[]) {
+      const key = `${t.id} ${t.last_comment_at}`
+      if (!t.sent_by_user || !t.awaiting_reply || told.has(key)) continue
+      // Whole seconds on the server's side: allow the second the turn began in.
+      if (Date.parse(t.last_comment_at ?? '') < since - 1_000) continue
+      told.add(key)
+      await $.prompt.submit({
+        text: [
+          `A comment sent to you on the problem brief "${b.title}" is waiting: thread ${t.id} on ${b.url}.`,
+          `Read it now, before the next step of your task. Record any ruling, answer or judgement it holds in ${b.path},`,
+          'republish the page, reply in the thread, then go on with the task, changed if the comment changes it.',
+        ].join('\n'),
+        wait: false,
+      })
+    }
+  }
+}
+
 export const register: Register = on => {
+  // When the main turn began, while it runs; a subagent's turns come and go inside it.
+  let mainSince: number | null = null
+  const toldComments = new Set<string>()
   let stampsAtStart: Stamps = {}
   let startedAt = 0
   let named = new Set<string>()
@@ -414,6 +450,7 @@ export const register: Register = on => {
     await reload($).catch(() => undefined)
     stampsAtStart = stampsOf(await read($, briefs))
     startedAt = await $.clock.now()
+    if (!e.agentId) mainSince = startedAt
     named = new Set()
     didWork = false
 
@@ -431,6 +468,10 @@ export const register: Register = on => {
     await deliverHeld($).catch(() => undefined)
     // Held replies live in the store, not on disk: another session taking one shows here within a tick.
     $.clock.every(3_000, () => void refreshIfChanged($).then(() => refreshHeld($)).catch(() => undefined))
+    // A session without the artifacts server cannot look; its comments wait for the turn to end, as before.
+    $.clock.every(COMMENTS_EVERY, () => {
+      if (mainSince !== null) void handOverComments($, mainSince, toldComments).catch(() => undefined)
+    })
     void $.ui.open({ id: PANE, title: TITLE })
 
     return next(e)
@@ -477,6 +518,7 @@ export const register: Register = on => {
   })
 
   on('turn.complete', async ($, e, next) => {
+    if (!e.agentId) mainSince = null
     await reload($).catch(() => undefined)
     const verdict = judgeTurn(stampsAtStart, stampsOf(await read($, briefs)), named, await ownSlugs($), startedAt)
     if (verdict.claimed.length > 0) {

@@ -284,7 +284,8 @@ falling back to mermaid.
    node ~/.claude/skills/problem-brief/bin/render-brief.mjs brief.json out/index.html
    ```
 
-4. Publish with the `Artifact` tool, republishing to the same URL; read comments first.
+4. Publish with the `Artifact` tool, republishing to the same URL, with
+   `capabilities: {comments: {}}` (the option buttons need it); read comments first.
    Comments, the chat summary, `AskUserQuestion` and freshness: `reference/publishing.md`.
    Diagrams (mermaid, archify) and screenshots: `reference/diagrams.md`.
 5. First publish: register the brief in memory and store its `url`

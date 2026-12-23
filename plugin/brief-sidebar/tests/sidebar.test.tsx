@@ -47,7 +47,7 @@ const PANE = {
 
 function seedDisk(on: On, store: Record<string, unknown> = {}) {
   mock.env(on, { HOME: '/home/x' })
-  mock.clock(on)
+  const clock = mock.clock(on)
   // The store answered from `store` itself, so a test reads back what the plugin kept there.
   on('store.get', async (_$, e) => ({ value: store[e.key] }))
   on('store.set', async (_$, e) => {
@@ -71,9 +71,73 @@ function seedDisk(on: On, store: Record<string, unknown> = {}) {
   })
   on('ui.status', async () => ({ value: undefined }))
   on('tool.call', async () => ({ deny: 'stub' }))
+
+  return clock
 }
 
 const USER = { wait: false, origin: { kind: 'user' } } as const
+
+test('a comment sent on an owned brief\'s page while a turn runs enters that turn, once', async ($, on) => {
+  const PAGED = `${DIR}/paged.brief.json`
+  const FOREIGN = `${DIR}/foreign.brief.json`
+  FILES[PAGED] = { title: 'Paged brief', url: 'https://claude.ai/artifact/MINE', decisions: [] }
+  FILES[FOREIGN] = { title: 'Foreign brief', url: 'https://claude.ai/artifact/THEIRS', decisions: [] }
+  const clock = seedDisk(on, { [`author:${PAGED}`]: 's-me', [`author:${FOREIGN}`]: 's-other' })
+  on('command.register', async () => ({ value: undefined }) as never)
+  on('ui.open', async () => ({ value: { isPlaced: true } }) as never)
+  on('session.start', async (_$, e) => e as never)
+  on('turn.start', async (_$, e) => e as never)
+  on('turn.complete', async () => ({ text: '' }) as never)
+  const at = (ms: number) => new Date(ms).toISOString()
+  let threads: Record<string, unknown>[] = []
+  const asked: unknown[] = []
+  on('mcp.call', async (_$, e) => {
+    asked.push(e.args.slug)
+    return { value: { content: [{ type: 'text', text: JSON.stringify({ threads }) }], isError: false } } as never
+  })
+  const sent: { text: string; wait?: boolean }[] = []
+  on('prompt.submit', async (_$, e) => {
+    sent.push(e as never)
+    return { text: e.text, context: e.context }
+  })
+
+  try {
+    await $.session.start({ source: 'startup', cwd: '/home/x' } as never)
+    await clock.advance(20_000)
+    expect(asked).toEqual([])
+
+    await $.turn.start({ turnId: 't1', text: '' } as never)
+    const now = clock.now()
+    const mine = { id: 'new', sent_by_user: true, awaiting_reply: true, last_comment_at: at(now + 5_000) }
+    threads = [
+      { ...mine, id: 'old', last_comment_at: at(now - 60_000) },
+      { ...mine, id: 'answered', awaiting_reply: false },
+      { ...mine, id: 'not-sent-by-them', sent_by_user: false },
+      mine,
+    ]
+    // A subagent coming and going does not end the main turn.
+    await $.turn.start({ turnId: 'a1', agentId: 'agent', text: '' } as never)
+    await $.turn.complete({ turnId: 'a1', agentId: 'agent' } as never)
+    await clock.advance(20_000)
+    await clock.advance(20_000)
+    expect([...new Set(asked)]).toEqual(['https://claude.ai/artifact/MINE'])
+    expect(sent.length).toBe(1)
+    expect(sent[0]?.text).toContain('thread new on https://claude.ai/artifact/MINE')
+    expect(sent[0]?.text).toContain(PAGED)
+
+    threads = [{ ...mine, last_comment_at: at(now + 45_000) }]
+    await clock.advance(20_000)
+    expect(sent.length).toBe(2)
+
+    await $.turn.complete({ turnId: 't1' } as never)
+    const before = asked.length
+    await clock.advance(40_000)
+    expect(asked.length).toBe(before)
+  } finally {
+    delete FILES[PAGED]
+    delete FILES[FOREIGN]
+  }
+})
 
 test('no nudge before a brief is in play; a nudge naming it, its path and labels after', async ($, on) => {
   seedDisk(on)

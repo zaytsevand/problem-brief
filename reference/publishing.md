@@ -4,6 +4,9 @@
 
 1. Render from the JSON, then publish with the `Artifact` tool (load `artifact-design`
    first, as that tool requires). Pass every archify diagram in `files`.
+   Pass `capabilities: {comments: {}}` on every publish: the page's **Take this option** buttons
+   use it to send the operator's pick to the session as a comment. Without it they stay hidden.
+   (Through the claude-artifacts server: `declare_capabilities`, before publishing the page.)
 2. **Hand the link back in chat** with the update summary. The operator reads on mobile and
    cannot see tool output; a brief published but not linked was not delivered.
 3. **Update in place.** Republish to the same URL (`url:`, or the same local path within one
@@ -12,6 +15,14 @@
    in, resolve only the threads you addressed.
 
 ## A comment is a ruling until proven otherwise
+
+"Ruling on Q-3 (…): take "…" (option b)", source `page`, is the page's **Take this option** button:
+record it (`brief.mjs decide … --chose b`, noting it was picked on the page) and republish. The page
+takes one pick per version of an entry. Claude Code does not count it as the operator's own words, so get those, in chat or in a
+typed comment, before carrying out anything beyond the brief.
+
+A typed comment reaches a busy session within about 20 seconds when the brief sidebar is installed and
+the session owns the brief; a button pick, or any comment without the sidebar, when the turn ends.
 
 A comment sent to Claude is auto-answered before the session sees it; the wake-up names the
 page and thread, not the comment. The automatic reply is not a record. Read the thread,

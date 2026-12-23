@@ -96,6 +96,10 @@ the instruction to record it in the brief. Briefs from other sessions stay
 folded at the bottom. The plugin also reminds the model, on every message, to
 keep the briefs it works on up to date.
 
+While a session is working, the sidebar also looks for comments you typed on the pages of the briefs it
+owns, and hands them over within about 20 seconds instead of when the turn ends. The page itself has a
+**Take this option** button on every open question; a pick made there is recorded when the turn ends.
+
 A brief counts as the session's own when the session writes it, when you reply
 in it from the pane and no other session owns it, or when it is named after the session
 (`session-<first 8 characters of the session id>.brief.json`), which makes a
