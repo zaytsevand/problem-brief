@@ -88,10 +88,6 @@ comes back if the session writes it again.
 
 ![The same pane after pressing it: the brief is gone](docs/brief-sidebar-closed.png)
 
-While a session is working, the sidebar also looks for comments you typed on the pages of the briefs it
-owns, and hands them over within about 20 seconds instead of when the turn ends. The page itself has a
-**Take this option** button on every open question; a pick made there is recorded when the turn ends.
-
 `./install.sh --sidebar` (`.\install.ps1 -Sidebar`) also loads a Claude Code
 plugin in every session, from the next one on. It shows the open questions of
 the session's own briefs in a pane beside the conversation, each in full with
@@ -99,6 +95,10 @@ its options, and a reply box under each that sends your answer to the model with
 the instruction to record it in the brief. Briefs from other sessions stay
 folded at the bottom. The plugin also reminds the model, on every message, to
 keep the briefs it works on up to date.
+
+While a session is working, the sidebar also looks for comments you typed on the pages of the briefs it
+owns, and hands them over within about 20 seconds instead of when the turn ends. The page itself has a
+**Take this option** button on every open question; a pick made there is recorded when the turn ends.
 
 A brief counts as the session's own when the session writes it, when you reply
 in it from the pane and no other session owns it, or when it is named after the session
