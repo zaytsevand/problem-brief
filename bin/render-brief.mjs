@@ -415,7 +415,7 @@ function solutions(e) {
       ? `<ol class="steps">${s.steps.map((x) => `<li>${inline(x)}</li>`).join("")}</ol>` : "";
     return `<article class="sol${s.recommended ? " sol-rec" : ""}">` +
       `<header><span class="sol-n">${i + 1}</span><h4>${inline(s.label)}</h4>${badge}${once}</header>` +
-      `${prose(s.summary)}${steps}<dl class="cost">${cost}</dl>${open ? takeButton(e, s) : ""}</article>`;
+      `${prose(s.summary)}${steps}<dl class="cost">${cost}</dl>${open ? `<footer class="sol-act">${takeButton(e, s)}</footer>` : ""}</article>`;
   }).join("");
 }
 
@@ -505,7 +505,7 @@ function entry(e, baseDir) {
     ? `<span class="tag ${BEARING[e.bearing]}">${esc(STATE_LABEL[e.bearing === "blocks-goal" ? "blocks" : "escalated"])}</span>`
     : "";
   const bearing = live && e.bearing ? `<p class="bearing">${inline(e.bearingReason)}</p>` : "";
-  return `<section class="entry${state !== "open" ? " entry-closed" : ""}" id="${esc(e.id)}" data-state="${g}">
+  return `<section class="entry${state !== "open" ? " entry-closed" : ""}" id="${esc(e.id)}" data-state="${g}" data-stamp="${esc(e.updated ?? e.created ?? "")}">
   <header class="entry-head">
     <a class="qid" href="#${esc(e.id)}">${esc(fid(e.id))}</a>
     <h2>${inline(e.title, { refs: false })}</h2>
@@ -832,12 +832,23 @@ dl.cost{margin:.8em 0 0;display:grid;gap:.3em;font-size:.9rem;}
 .cost-row{display:grid;grid-template-columns:6.5em 1fr;gap:.7em;}
 .cost dt{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-3);padding-top:.2em;}
 .cost dd{margin:0;color:var(--ink-2);}
-.take{font:600 .9rem ui-sans-serif,system-ui,sans-serif;margin:14px 0 0;padding:0 16px;min-height:44px;
-  border:1px solid var(--accent);border-radius:6px;background:transparent;color:var(--accent);cursor:pointer;}
-.take-rec{background:var(--accent);color:var(--bg);}
-.take:disabled{opacity:.55;cursor:default;}
+.sol-act{display:none;margin:16px -18px -16px;padding:12px 18px;border-top:1px solid var(--line);}
+.sol-act:has(.take:not([hidden])){display:flex;justify-content:flex-end;}
+.sol-rec .sol-act{border-top-color:color-mix(in srgb,var(--rec) 30%,transparent);}
+.sol:has(.take:not([hidden])){transition:border-color .15s,box-shadow .15s,opacity .15s;}
+.sol:has(.take:enabled:hover){border-color:var(--rec);box-shadow:0 2px 12px color-mix(in srgb,var(--rec) 18%,transparent);}
+.take{font:600 .92rem ui-sans-serif,system-ui,sans-serif;padding:0 20px;min-height:44px;border-radius:22px;
+  border:1px solid var(--rec);background:transparent;color:var(--rec);cursor:pointer;transition:background .15s,color .15s,transform .1s;}
+.take-rec,.take:enabled:hover,.take.is-picked{background:var(--rec);color:var(--card);}
+.take-rec:enabled:hover{background:color-mix(in srgb,var(--rec) 86%,var(--ink));}
+.take:enabled:active{transform:scale(.97);}
+.take:disabled{cursor:default;opacity:.55;}
+.take.is-picked{opacity:1;}
 .take[hidden]{display:none;}
+.sol.is-picked{border-color:var(--rec);box-shadow:0 0 0 1px var(--rec);}
+.sol.is-passed{opacity:.75;}
 .take-said{font:.9rem/1.45 ui-sans-serif,system-ui,sans-serif;color:var(--ink-2);margin:12px 0 0;}
+@media (prefers-reduced-motion:reduce){.sol,.take{transition:none!important;}.take:enabled:active{transform:none;}}
 
 .ruled{background:var(--rec-soft);border:1px solid var(--rec);border-radius:6px;
   padding:.6em .8em;margin:0 0 12px;font-size:.93rem;}
@@ -962,27 +973,36 @@ const VIEWER_SCRIPT = `
 `;
 
 /* A pick goes to Claude as a comment on the entry. Claude Code marks it as posted
-   by the page, not typed by the viewer: enough to record it, not to act on it. A second pick
-   on the same entry replies in the same thread, so the last word is plain. */
+   by the page, not typed by the viewer: enough to record it, not to act on it.
+   One pick per version of an entry: it locks at the press, stays locked over a
+   reload, and opens again only if nothing was sent or the entry has moved since. */
 const TAKE_SCRIPT = `
 (async function(){
   var buttons = Array.from(document.querySelectorAll('[data-take]'));
   if (!buttons.length || !window.claude || !claude.use) return;
   var comments = await claude.use('comments').catch(function(){ return null; });
   if (!comments || !comments.sendToClaude) return;
-  var threads = {}, busy = false, state = 'off';
+  var picks = {}, state = 'off';
   var WHY = {
     consent_required: 'This page is not allowed to comment as you, so nothing was sent.',
     claude_unavailable: 'No Claude session could receive it, so nothing was sent. Try again once one is running.',
     rate_limited: 'Too many sends just now. Wait a moment, then try again.',
-    thread_limit: 'This page holds as many comment threads as it can, so nothing was sent.',
-    reply_limit: 'That comment thread is full, so nothing was sent. Reload the page to start a new one.'
+    thread_limit: 'This page holds as many comment threads as it can, so nothing was sent.'
   };
+  function entryOf(b){ return b.closest('.entry'); }
+  function keyOf(entry){ return 'brief-pick:' + document.title + ':' + entry.id + ':' + entry.dataset.stamp; }
+  function say(entry, t){ var p = entry.querySelector('.take-said'); p.textContent = t; p.hidden = !t; }
+  function sent(entry){ say(entry, 'Sent to Claude. A busy session records it when its current turn ends. To change your mind, comment on the option you want.'); }
   function paint(){
     buttons.forEach(function(b){
-      b.hidden = state !== 'available' && state !== 'no_session';
-      b.disabled = busy || state !== 'available';
-      b.title = state === 'no_session' ? 'No Claude session is listening to this page right now' : '';
+      var pick = picks[entryOf(b).id], mine = !!pick && pick.text === b.dataset.take, sol = b.closest('.sol');
+      sol.classList.toggle('is-picked', mine);
+      sol.classList.toggle('is-passed', !!pick && !mine);
+      b.classList.toggle('is-picked', mine);
+      b.textContent = !mine ? 'Take this option' : pick.done ? '\\u2713 Your pick' : 'Sending\\u2026';
+      b.hidden = pick ? !mine : state !== 'available' && state !== 'no_session';
+      b.disabled = !!pick || state !== 'available';
+      b.title = !pick && state === 'no_session' ? 'No Claude session is listening to this page right now' : '';
     });
   }
   async function check(){
@@ -990,20 +1010,23 @@ const TAKE_SCRIPT = `
     paint();
   }
   buttons.forEach(function(b){
+    var entry = entryOf(b), was = null;
+    try { was = localStorage.getItem(keyOf(entry)); } catch (_) {}
+    if (was === b.dataset.take) { picks[entry.id] = { text: was, done: true }; sent(entry); }
     b.addEventListener('click', async function(){
-      if (busy) return;
-      var entry = b.closest('.entry'), said = entry.querySelector('.take-said');
-      function say(t){ said.textContent = t; said.hidden = false; }
-      busy = true; paint(); say('Sending…');
+      if (picks[entry.id]) return;
+      var pick = picks[entry.id] = { text: b.dataset.take, done: false };
+      paint(); say(entry, '');
       try {
-        var to = threads[entry.id] ? { threadId: threads[entry.id] } : { anchor: await comments.anchorFor(b.closest('.sol')) };
-        to.text = b.dataset.take;
-        threads[entry.id] = (await comments.sendToClaude(to)).threadId;
-        say('Sent to Claude: ' + b.closest('.sol').querySelector('h4').textContent + '. A busy session records it when its current turn ends.');
+        await comments.sendToClaude({ anchor: await comments.anchorFor(b.closest('.sol')), text: pick.text });
+        pick.done = true;
+        try { localStorage.setItem(keyOf(entry), pick.text); } catch (_) {}
+        sent(entry);
       } catch (err) {
-        say(WHY[err && err.code] || 'It may not have been sent. Check the comments before trying again.');
+        delete picks[entry.id];
+        say(entry, WHY[err && err.code] || 'It may not have been sent. Check the comments before trying again.');
       }
-      busy = false; check();
+      check();
     });
   });
   window.addEventListener('focus', check);

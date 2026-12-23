@@ -17,8 +17,8 @@
 ## A comment is a ruling until proven otherwise
 
 "Ruling on Q-3 (…): take "…" (option b)", source `page`, is the page's **Take this option** button:
-record it (`brief.mjs decide … --chose b`, noting it was picked on the page) and republish. The last
-pick stands. Claude Code does not count it as the operator's own words, so get those, in chat or in a
+record it (`brief.mjs decide … --chose b`, noting it was picked on the page) and republish. The page
+takes one pick per version of an entry. Claude Code does not count it as the operator's own words, so get those, in chat or in a
 typed comment, before carrying out anything beyond the brief.
 
 A typed comment reaches a busy session within about 20 seconds when the brief sidebar is installed and
